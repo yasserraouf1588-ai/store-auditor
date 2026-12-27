@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إدارة الفحوصات</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap"><link rel="stylesheet" href="/style.css"></head>
+<body><div class="main" style="margin-top:30px"><div class="card"><h2>كل الفحوصات</h2><div class="pad" style="overflow-x:auto"><table id="t"><thead><tr><th>المتجر</th><th>المنصة</th><th>الحالة</th><th>النتيجة</th><th>التاريخ</th></tr></thead><tbody></tbody></table></div></div></div>
+<script>
+fetch('/api/admin/list').then(r=>r.json()).then(rows=>{const tb=document.querySelector('tbody');rows.forEach(r=>{const tr=document.createElement('tr');
+const a=document.createElement('a');a.href='/report/'+r.id;a.textContent=r.url;a.style.direction='ltr';a.style.display='inline-block';
+[a,r.platform||'-',{done:'تم',error:'فشل',running:'شغال',queued:'في الدور'}[r.status]||r.status,r.score!=null?r.score+'%':'-',new Date(r.createdAt).toLocaleString('ar-EG')].forEach(v=>{const td=document.createElement('td');v instanceof Node?td.append(v):td.textContent=v;tr.append(td)});tb.append(tr)})});
+</script></body></html>

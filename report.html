@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تقرير فحص المتجر</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app"></div>
+<script>
+const id=location.pathname.split('/').pop();
+const app=document.getElementById('app');
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let timer;
+
+async function poll(){
+  let j;
+  try{const r=await fetch('/api/audit/'+id);if(!r.ok){showMsg('التقرير مش موجود.');return}j=await r.json()}catch{timer=setTimeout(poll,3000);return}
+  if(j.status==='done')return renderReport(j);
+  if(j.status==='error')return showMsg(j.error||'حصلت مشكلة',true);
+  renderProgress(j);timer=setTimeout(poll,2500);
+}
+function showMsg(m,retry){
+  app.replaceChildren();
+  const w=el('div','top');const p=el('div','prog glass');p.append(el('h2',null,m));
+  const a=el('a','btn','فحص متجر تاني');a.href='/';a.style.display='inline-block';a.style.textDecoration='none';a.style.marginTop='14px';p.append(a);
+  w.append(p);app.append(w);
+}
+function renderProgress(j){
+  if(!app.querySelector('.prog')){
+    app.replaceChildren();
+    const w=el('div','top');w.style.minHeight='100vh';
+    const p=el('div','prog glass');p.append(el('div','spin'),el('h2',null,'بنفحص المتجر دلوقتي'));
+    const u=el('p','url',j.url);p.append(u);
+    const bar=el('div','bar');bar.append(document.createElement('i'));p.append(bar,el('div',null,''));
+    p.lastChild.id='lbl';w.append(p);app.append(w);
+  }
+  app.querySelector('.bar i').style.width=(j.progress||5)+'%';
+  document.getElementById('lbl').textContent=j.stepLabel||'جاري الفحص';
+}
+const ICON={true:['ok','✓'],partial:['mid','!'],false:['no','✕']};
+function renderReport(j){
+  const R=j.result;document.title='تقرير فحص '+new URL(j.url).hostname;
+  app.replaceChildren();
+  const top=el('div','top');const h=el('div','rhead');
+  const logo=el('div','logo');const i=el('i',null,'✓');i.style.cssText='width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#6a98ff,#2f6bff);display:grid;place-items:center;font-style:normal';logo.append(i,el('span',null,'تقرير فحص المتجر'));
+  h.append(logo);
+  const u=el('p','url',j.url);h.append(u);
+  const sc=el('div','score glass');
+  const ring=el('div','ring');ring.style.setProperty('--p',R.overall);ring.append(el('span',null,R.overall+'%'));
+  const tx=el('div');tx.style.cssText='flex:1;min-width:220px';
+  tx.append(el('div',null,j.platform&&j.platform!=='غير معروف'?'المنصة: '+j.platform:''),el('div',null,R.goodCount+' من '+R.totalCount+' نقطة سليمة ✓'));
+  const sm=el('p',null,R.summary);sm.style.cssText='margin:8px 0 0;color:#dbe5ff;font-weight:500';tx.append(sm);
+  sc.append(ring,tx);h.append(sc);
+  const act=el('div','actions nopr');
+  const cp=el('button','btn ghost','نسخ رابط التقرير');cp.onclick=async()=>{try{await navigator.clipboard.writeText(location.href);cp.textContent='اتنسخ ✓'}catch{cp.textContent='انسخ الرابط من المتصفح'}};
+  const pd=el('button','btn ghost','تحميل PDF');pd.onclick=()=>{document.querySelectorAll('details').forEach(d=>d.open=false);window.print()};
+  const re=el('button','btn ghost','إعادة الفحص');re.onclick=async()=>{re.disabled=true;try{const r=await fetch('/api/audit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:j.url})});const x=await r.json();if(!r.ok)throw new Error(x.error);location.href='/report/'+x.id}catch(e){re.textContent=e.message;re.disabled=false}};
+  act.append(cp,pd,re);h.append(act);top.append(h);app.append(top);
+
+  const main=el('div','main');
+  if(R.top3?.length){
+    const c=el('div','card top3');c.append(el('h2',null,'أهم 3 تحسينات'));
+    const p=el('div','pad');const ol=el('ol');
+    R.top3.forEach(x=>{const li=el('li');li.append(el('b',null,x.title));li.append(el('span',null,x.why));ol.append(li)});
+    p.append(ol);c.append(p);main.append(c);
+  }
+  R.sections.forEach(s=>{
+    const c=el('div','card');
+    const good=s.items.filter(x=>x.ok===true).length;
+    const hd=el('h2');hd.append(el('span',null,s.title),el('span','cnt',good+' / '+s.items.length+' ✓'));c.append(hd);
+    if(s.note)c.append(Object.assign(el('div','note',s.note),{style:'margin-top:14px'}));
+    const items=el('div','items');
+    s.items.forEach(x=>{
+      const row=el('div','it');const [cl,ch]=ICON[x.ok];row.append(el('span','ic '+cl,ch));
+      const t=el('div','t');t.append(el('div',null,x.t));
+      if(x.ok!==true&&x.fix){const f=el('div','fix'+(x.ok===false?' hi':''));f.append(el('b',null,'الاقتراح: '),document.createTextNode(x.fix));t.append(f)}
+      row.append(t);items.append(row);
+    });
+    c.append(items);
+    if(s.id==='pricing'&&R.priceBreakdown){
+      const pb=R.priceBreakdown,L={product:'سعر المنتج',shipping:'الشحن',fees:'الرسوم',vat:'الضريبة',total:'الإجمالي'};
+      const g=el('div','price');Object.keys(L).filter(k=>pb[k]).forEach(k=>{const d=el('div');d.append(el('small',null,L[k]),el('b',null,pb[k]));g.append(d)});
+      if(g.children.length){const w=el('div','pad');w.append(g);if(pb.comment)w.append(Object.assign(el('p',null,pb.comment),{style:'color:var(--mut);margin:10px 0 0'}));c.append(w)}
+    }
+    const map={product:['2-product','2b-product-scrolled'],journey:['1-home','3-after-add','4-cart'],checkout:['5-checkout','5b-checkout-scrolled'],pricing:['4-cart','5-checkout']};
+    const sh=(j.shots||[]).filter(x=>(map[s.id]||[]).includes(x.name));
+    if(sh.length){
+      const d=document.createElement('details');d.append(el('summary',null,'لقطات الشاشة ('+sh.length+')'));
+      const row=el('div','shots');sh.forEach(x=>{const f=el('figure');const im=document.createElement('img');im.src='/shots/'+id+'/'+x.file;im.alt=x.label;im.loading='lazy';f.append(im,el('figcaption',null,x.label));row.append(f)});
+      d.append(row);c.append(d);
+    }
+    main.append(c);
+  });
+  const ft=el('div','foot','تم الفحص بواسطة مدقق المتاجر • الفحص قراءة فقط ومبيتعملش أي طلب');main.append(ft);
+  app.append(main);
+}
+poll();
+</script>
+</body>
+</html>
